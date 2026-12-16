@@ -1,7 +1,7 @@
 // Matchkin service worker: makes the app installable and quick to reopen.
 // Only same-origin files are cached. Supabase (accounts, messages, posts)
 // and map tiles always go to the network, so nothing personal is cached here.
-const CACHE = 'matchkin-v1'
+const CACHE = 'matchkin-v2'
 const SHELL = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './icon-192.png', './icon-512.png']
 
 self.addEventListener('install', (e) => {
@@ -29,5 +29,18 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(caches.match(req).then((hit) => {
     const net = fetch(req).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) } return res }).catch(() => hit)
     return hit || net
+  }))
+})
+
+// A tap on a Matchkin notification: bring the app forward on the right page.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const path = e.notification.data?.path || 'feed'
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list[0]
+    if (open) { open.postMessage({ type: 'open', path }); return open.focus() }
+    const [page, ...rest] = path.split('/'), arg = rest.join('/')
+    const hash = '#' + page + (arg ? '-' + arg.replace(/[^a-z0-9-]/g, (c) => 'Z' + c.charCodeAt(0).toString(16).padStart(2, '0')) : '')
+    return self.clients.openWindow('./' + hash)
   }))
 })
